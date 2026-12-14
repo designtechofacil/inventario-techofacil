@@ -338,8 +338,9 @@
 
     <div class="config-bar no-print" id="configBar">
         <div>
-            <label>📦 Cargar Inventario:</label>
+            <label>📦 Cargar Inventario (Opcional):</label>
             <input type="file" id="upload" accept=".xlsx, .xls">
+            <span id="statusInventario" class="status-tasa">🔄 Cargando inventario desde GitHub...</span>
         </div>
         <div>
             <label>Tasa BCV (Bs):</label>
@@ -348,7 +349,7 @@
         </div>
         <div>
             <label>Factor (Margen):</label>
-            <input type="number" id="factor" value="1.22" step="0.01" oninput="recofigurarPreciosCarrito()">
+            <input type="number" id="factor" value="1.18" step="0.01" oninput="recofigurarPreciosCarrito()">
         </div>
     </div>
 
@@ -481,7 +482,7 @@
                 </thead>
                 <tbody>
                     <tr>
-                        <td colspan="5" style="text-align: center; color: #888; padding: 30px;">Cargue el archivo Excel para procesar el balance de inventario.</td>
+                        <td colspan="5" style="text-align: center; color: #888; padding: 30px;">Cargando inventario...</td>
                     </tr>
                 </tbody>
             </table>
@@ -549,7 +550,41 @@
     window.addEventListener('DOMContentLoaded', () => {
         obtenerTasaBCV();
         actualizarFichaCliente();
+        cargarInventarioDesdeRepo();
     });
+
+    async function cargarInventarioDesdeRepo() {
+        const statusEl = document.getElementById('statusInventario');
+        const archivoCodificado = encodeURIComponent("Estructura Excel para web de productos2.xlsx");
+
+        try {
+            const respuesta = await fetch(`./${archivoCodificado}?t=${Date.now()}`);
+            if (!respuesta.ok) throw new Error("No se encontró el archivo en el repositorio");
+
+            const buffer = await respuesta.arrayBuffer();
+            const datos = new Uint8Array(buffer);
+            const libro = XLSX.read(datos, { type: 'array' });
+
+            inventory = [];
+            libro.SheetNames.forEach(hoja => {
+                inventory = inventory.concat(XLSX.utils.sheet_to_json(libro.Sheets[hoja]));
+            });
+
+            document.querySelectorAll('.metric-card').forEach(c => c.classList.remove('active-filter'));
+            document.getElementById('btnFilterAll').classList.add('active-filter');
+            currentStockFilter = 'all';
+
+            procesarYRenderBalance();
+            statusEl.innerText = `✅ Inventario cargado (${inventory.length} productos)`;
+            statusEl.style.color = "var(--accent)";
+        } catch (error) {
+            console.error("Error cargando Excel desde GitHub:", error);
+            statusEl.innerText = "⚠️ No se pudo cargar automáticamente. Sube el archivo manual.";
+            statusEl.style.color = "var(--danger)";
+            const tbody = document.querySelector('#balanceTable tbody');
+            tbody.innerHTML = `<tr><td colspan="5" style="text-align: center; color: #888; padding: 30px;">No se encontró el archivo automático. Cargue el archivo Excel manualmente para procesar el balance de inventario.</td></tr>`;
+        }
+    }
 
     /* --- GESTIÓN DE CLIENTES --- */
     document.getElementById('uploadClientes').addEventListener('change', (e) => {
@@ -724,6 +759,7 @@
 
     document.getElementById('upload').addEventListener('change', (e) => {
         const file = e.target.files[0];
+        if (!file) return;
         const reader = new FileReader();
         reader.onload = (event) => {
             const data = new Uint8Array(event.target.result);
@@ -734,6 +770,12 @@
             });
             alert("Inventario de TechoFácil cargado correctamente.");
             
+            const statusEl = document.getElementById('statusInventario');
+            if (statusEl) {
+                statusEl.innerText = `✅ Inventario manual cargado (${inventory.length} productos)`;
+                statusEl.style.color = "var(--accent)";
+            }
+
             document.querySelectorAll('.metric-card').forEach(c => c.classList.remove('active-filter'));
             document.getElementById('btnFilterAll').classList.add('active-filter');
             currentStockFilter = 'all';
@@ -1473,4 +1515,3 @@
 
 </body>
 </html>
-
